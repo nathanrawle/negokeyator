@@ -1,0 +1,4 @@
+/negokeyator
+/bin/
+*.test
+coverage.out
