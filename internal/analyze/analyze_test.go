@@ -75,3 +75,32 @@ func TestGlobalAmbiguity(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestNativeOverridesAndModalFocus(t *testing.T) {
+	native := b("nvim", "ctrl+k", "native command")
+	native.Mode = "n"
+	native.Scope = "builtin"
+	mapping := native
+	mapping.Scope = "global"
+	mapping.Action = "next quickfix error"
+	c := model.DefaultContext()
+	if got := Evaluate(native, []model.Binding{native, mapping}, c).Status; got != "captured" {
+		t.Fatal(got)
+	}
+	c.Multiplexer = "herdr"
+	c.HerdrMode = "navigate"
+	if got := Evaluate(mapping, []model.Binding{mapping}, c).Status; got != "inactive" {
+		t.Fatal(got)
+	}
+}
+
+func TestLegacyAliasIsUncertain(t *testing.T) {
+	target := b("nvim", "tab", "snippet next")
+	target.Mode = "i"
+	c := model.DefaultContext()
+	c.NvimMode = "i"
+	c.Multiplexer = "tmux"
+	if got := Evaluate(target, []model.Binding{target, b("tmux", "ctrl+i", "outer action")}, c).Status; got != "conditional/uncertain" {
+		t.Fatal(got)
+	}
+}

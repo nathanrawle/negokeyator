@@ -10,6 +10,7 @@ import (
 const SchemaVersion = 1
 
 type Binding struct {
+	LHS       string   `json:"lhs,omitempty"`
 	Source    string   `json:"source"`
 	Sequence  []string `json:"sequence"`
 	Action    string   `json:"action"`
@@ -23,13 +24,14 @@ type Binding struct {
 }
 
 type Source struct {
-	Name        string    `json:"name"`
-	Status      string    `json:"status"`
-	Version     string    `json:"version,omitempty"`
-	CollectedAt time.Time `json:"collected_at"`
-	Coverage    string    `json:"coverage"`
-	Diagnostics []string  `json:"diagnostics,omitempty"`
-	Bindings    []Binding `json:"bindings"`
+	CurrentBuffer int       `json:"current_buffer,omitempty"`
+	Name          string    `json:"name"`
+	Status        string    `json:"status"`
+	Version       string    `json:"version,omitempty"`
+	CollectedAt   time.Time `json:"collected_at"`
+	Coverage      string    `json:"coverage"`
+	Diagnostics   []string  `json:"diagnostics,omitempty"`
+	Bindings      []Binding `json:"bindings"`
 }
 
 type Snapshot struct {
@@ -67,9 +69,9 @@ func (c Context) Active(b Binding) bool {
 	case "herdr":
 		return c.Multiplexer == "herdr" && (b.Mode == "" || b.Mode == "terminal" || b.Mode == c.HerdrMode || b.Scope == "sequence")
 	case "nvim":
-		return c.App == "nvim" && (b.Mode == "" || b.Mode == c.NvimMode || (b.Mode == "v" && (c.NvimMode == "x" || c.NvimMode == "s"))) && (b.Buffer == 0 || b.Buffer == c.Buffer)
+		return b.Scope != "internal" && (c.Multiplexer != "tmux" || c.TmuxTable == "root") && (c.Multiplexer != "herdr" || c.HerdrMode == "terminal") && c.App == "nvim" && (b.Mode == "" || b.Mode == c.NvimMode || (b.Mode == "v" && (c.NvimMode == "x" || c.NvimMode == "s"))) && (b.Buffer == 0 || b.Buffer == c.Buffer)
 	case "zsh":
-		return c.App == "zsh" && (b.Mode == "" || b.Mode == c.ZshMap)
+		return (c.Multiplexer != "tmux" || c.TmuxTable == "root") && (c.Multiplexer != "herdr" || c.HerdrMode == "terminal") && c.App == "zsh" && (b.Mode == "" || b.Mode == c.ZshMap)
 	}
 	return false
 }

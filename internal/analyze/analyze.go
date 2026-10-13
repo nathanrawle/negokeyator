@@ -29,6 +29,15 @@ func layer(source string) int {
 
 func prefix(a, b []string) bool { return len(a) <= len(b) && slices.Equal(a, b[:len(a)]) }
 
+func encodingAlias(a, b string) bool {
+	for _, pair := range [][2]string{{"ctrl+i", "tab"}, {"ctrl+m", "enter"}, {"ctrl+h", "backspace"}, {"ctrl+[", "escape"}, {"ctrl+@", "ctrl+space"}} {
+		if (a == pair[0] && b == pair[1]) || (a == pair[1] && b == pair[0]) {
+			return true
+		}
+	}
+	return false
+}
+
 func Evaluate(target model.Binding, bindings []model.Binding, c model.Context) Finding {
 	f := Finding{Status: "available"}
 	if !c.Active(target) {
@@ -51,6 +60,11 @@ func Evaluate(target model.Binding, bindings []model.Binding, c model.Context) F
 				if len(b.Sequence) == 1 && stage < layer(target.Source) {
 					match = b.Sequence[0] == keys[event]
 				}
+				if !match && len(b.Sequence) == 1 && stage < layer(target.Source) && encodingAlias(b.Sequence[0], keys[event]) {
+					match = true
+					b.Effect = "conditional"
+					b.Condition = "legacy byte alias for " + keys[event] + "; current encoding is unverified"
+				}
 				if match {
 					candidates = append(candidates, b)
 				}
@@ -58,8 +72,8 @@ func Evaluate(target model.Binding, bindings []model.Binding, c model.Context) F
 			if stage == layer(target.Source) {
 				// A local map overrides a global default rather than competing with it.
 				for _, b := range candidates {
-					if b.Source == target.Source && b.Mode == target.Mode && slices.Equal(b.Sequence, target.Sequence) && b.Buffer != 0 && target.Buffer == 0 {
-						return Finding{Status: "captured", Steps: append(f.Steps, fmt.Sprintf("%s buffer %d overrides this global binding: %s", b.Source, b.Buffer, b.Action))}
+					if b.Source == target.Source && b.Mode == target.Mode && slices.Equal(b.Sequence, target.Sequence) && ((b.Buffer != 0 && target.Buffer == 0) || (target.Scope == "builtin" && b.Scope != "builtin")) {
+						return Finding{Status: "captured", Steps: append(f.Steps, fmt.Sprintf("%s runtime map overrides this binding (buffer %d): %s", b.Source, b.Buffer, b.Action))}
 					}
 				}
 				if stage != 0 {
@@ -115,7 +129,7 @@ func Evaluate(target model.Binding, bindings []model.Binding, c model.Context) F
 	}
 	if c.Multiplexer != "none" && layer(target.Source) > 2 {
 		for _, b := range bindings {
-			if b.Source == c.Multiplexer && b.Effect == "prefix" && len(keys) > 0 && len(b.Sequence) > 0 && keys[0] == b.Sequence[0] {
+			if b.Source == c.Multiplexer && b.Effect == "prefix" && len(b.Sequence) > 0 && slices.Contains(keys, b.Sequence[0]) {
 				f.Steps = append(f.Steps, c.Multiplexer+" reserves the initial key as its prefix.")
 				if uncertain {
 					f.Status = "conditional/uncertain"

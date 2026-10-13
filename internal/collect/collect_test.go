@@ -1,0 +1,80 @@
+package collect
+
+import (
+	"encoding/json"
+	"negokeyator/internal/model"
+	"strings"
+	"testing"
+)
+
+func TestHerdrDefaultsAndOverrides(t *testing.T) {
+	defaults := HerdrDefaults("[keys]\n# prefix = \"ctrl+b\"\n# new_tab = \"prefix+c\"\n# previous_tab = \"prefix+p\"\n[server]")
+	bindings, e := ParseHerdr([]byte("[keys]\nprefix=\"ctrl+backslash\"\nprevious_tab=[\"prefix+h\",\"ctrl+alt+left\"]\nswitch_tab=\"prefix+1..9\"\n[[keys.command]]\nkey=\"ctrl+alt+j\"\ndescription=\"agent 1\"\ncommand=\"ignored\"\n"), defaults, "fixture")
+	if e != nil {
+		t.Fatal(e)
+	}
+	seen := map[string]bool{}
+	for _, b := range bindings {
+		seen[b.Keys()] = true
+	}
+	for _, key := range []string{"ctrl+\\ → c", "ctrl+\\ → h", "ctrl+alt+left", "ctrl+\\ → 9", "ctrl+alt+j"} {
+		if !seen[key] {
+			t.Error(key)
+		}
+	}
+	if seen["ctrl+\\ → p"] {
+		t.Fatal("override retained old default")
+	}
+}
+func TestTmuxStructuredTables(t *testing.T) {
+	raw := "root\tC-j\tselect-pane -t 1\t0\t\nprefix\tM-Left\tresize-pane -L 5\t1\tResize\nmove\th\tmove-pane -L 5\t1\tMove\nroot\tC-b\tsend-keys C-b\t0\t\n"
+	bs := ParseTmux(raw, []string{"C-\\", "None"})
+	if len(bs) != 5 {
+		t.Fatal(bs)
+	}
+	if bs[2].Keys() != "ctrl+\\ → alt+left" {
+		t.Fatal(bs[2])
+	}
+	if bs[4].Effect != "pass" {
+		t.Fatal(bs[4])
+	}
+}
+func TestGhosttyTransformsAndFlags(t *testing.T) {
+	bs := ParseGhostty("keybind = alt+arrow_left=esc:b\nkeybind = unconsumed:ctrl+x=ignore\nkeybind = performable:shift+arrow_left=adjust_selection:left\nkeybind = global:alt+`=toggle_quick_terminal", "fixture")
+	if bs[0].Effect != "transform" || bs[0].Output[0] != "alt+b" || bs[1].Effect != "pass" || bs[2].Effect != "conditional" || bs[3].Scope != "global" {
+		t.Fatal(bs)
+	}
+}
+func TestZshMapsMacrosAndAliases(t *testing.T) {
+	s := ParseZsh("bindkey -A emacs main\nbindkey -M emacs \"^F\" forward-char\nbindkey -s -M emacs \"^[j\" \"tmux-sessionizer -s 0\\n\"\nzle -N custom function\n")
+	if len(s.Bindings) != 4 {
+		t.Fatal(s.Bindings)
+	}
+	if s.Bindings[0].Keys() != "ctrl+f" || s.Bindings[1].Keys() != "alt+j" || !strings.Contains(s.Bindings[1].Action, "shell text") {
+		t.Fatal(s)
+	}
+}
+func TestNvimCallbacksAndBuffers(t *testing.T) {
+	s, e := ParseNvim([]byte(`{"name":"nvim","status":"live","bindings":[{"source":"nvim","lhs":"<M-N>","action":"Harpoon next","mode":"n","buffer":7,"effect":"capture"}]}`))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if s.Bindings[0].Keys() != "alt+shift+n" || s.Bindings[0].Buffer != 7 {
+		t.Fatal(s)
+	}
+}
+func TestMacOSDisabledAndCompanion(t *testing.T) {
+	bs, e := ParseMacOS([]byte(`{"AppleSymbolicHotKeys":{"79":{"enabled":false,"value":{"parameters":[65535,123,8650752]}},"80":{"enabled":true,"value":{"parameters":[65535,123,8781824]}}}}`), "fixture")
+	if e != nil || len(bs) != 1 || bs[0].Effect != "conditional" || bs[0].Keys() != "ctrl+shift+left" {
+		t.Fatal(bs, e)
+	}
+}
+
+func TestSnapshotRoundTripDoesNotDuplicateNativeMaps(t *testing.T) {
+	source := model.Source{Name: "nvim", Bindings: NvimDefaults()}
+	raw, _ := json.Marshal(source)
+	parsed, err := ParseNvim(raw)
+	if err != nil || len(parsed.Bindings) != len(source.Bindings) {
+		t.Fatal(len(parsed.Bindings), len(source.Bindings), err)
+	}
+}
