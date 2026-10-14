@@ -190,7 +190,9 @@ func Pretty(key string) string {
 			parts[i] = "Shift"
 		default:
 			if len(p) > 1 {
-				parts[i] = strings.ToUpper(p[:1]) + p[1:]
+				rr := []rune(p)
+				rr[0] = unicode.ToUpper(rr[0])
+				parts[i] = string(rr)
 			} else {
 				parts[i] = strings.ToUpper(p)
 			}

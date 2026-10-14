@@ -104,3 +104,13 @@ func TestLegacyAliasIsUncertain(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSameSourceCollisionIsVisible(t *testing.T) {
+	target := b("herdr", "ctrl+o", "next pane")
+	other := b("herdr", "ctrl+o", "other action")
+	c := model.DefaultContext()
+	c.Multiplexer = "herdr"
+	if got := Evaluate(target, []model.Binding{target, other}, c).Status; got != "conditional/uncertain" {
+		t.Fatal(got)
+	}
+}

@@ -76,6 +76,16 @@ func Evaluate(target model.Binding, bindings []model.Binding, c model.Context) F
 						return Finding{Status: "captured", Steps: append(f.Steps, fmt.Sprintf("%s runtime map overrides this binding (buffer %d): %s", b.Source, b.Buffer, b.Action))}
 					}
 				}
+				for _, b := range candidates {
+					if b.Source == target.Source && b.Mode == target.Mode &&
+						b.Buffer == target.Buffer && b.Scope == target.Scope &&
+						b.Scope != "builtin" && slices.Equal(b.Sequence, target.Sequence) &&
+						b.Action != target.Action {
+						return Finding{Status: "conditional/uncertain", Steps: append(f.Steps,
+							"Multiple active actions claim this shortcut in "+target.Source+
+								"; dispatch priority is unverified: "+b.Action)}
+					}
+				}
 				if stage != 0 {
 					continue
 				}

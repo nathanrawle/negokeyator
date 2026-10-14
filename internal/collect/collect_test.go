@@ -78,3 +78,27 @@ func TestSnapshotRoundTripDoesNotDuplicateNativeMaps(t *testing.T) {
 		t.Fatal(len(parsed.Bindings), len(source.Bindings), err)
 	}
 }
+
+func TestShellEscapeSequences(t *testing.T) {
+	for raw, want := range map[string]string{"^[^?": "alt+backspace", "^[[1;5D": "ctrl+left", "^\\": "ctrl+\\", "^[^K": "ctrl+alt+k"} {
+		keys := ZshSequence(raw)
+		if len(keys) != 1 || keys[0] != want {
+			t.Errorf("%q: %v != %s", raw, keys, want)
+		}
+	}
+	s := ParseZsh("bindkey -M emacs \"\\M-x\" custom-widget")
+	if len(s.Bindings) != 1 || s.Bindings[0].Effect != "conditional" {
+		t.Fatal(s)
+	}
+}
+
+func TestZshImplicitMainMapAndAliasDeduplication(t *testing.T) {
+	s := ParseZsh("bindkey -A emacs main\nbindkey -M emacs \"^F\" forward-char\nbindkey \"^F\" forward-char\nbindkey -N temporary\n")
+	if len(s.Bindings) != 2 {
+		t.Fatal(s.Bindings)
+	}
+	main := ParseZsh("bindkey \"^F\" custom-widget")
+	if len(main.Bindings) != 1 || main.Bindings[0].Mode != "main" {
+		t.Fatal(main)
+	}
+}

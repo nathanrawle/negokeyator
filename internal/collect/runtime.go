@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"negokeyator/integrations"
 	"negokeyator/internal/model"
+	"negokeyator/internal/probe"
 )
 
 // Words reads quoted command records without evaluating shell syntax.
@@ -73,6 +75,9 @@ func Words(line string) ([]string, error) {
 }
 
 func ZshSequence(raw string) []string {
+	if strings.Contains(raw, "\\M-") {
+		return []string{"encoded:" + raw}
+	}
 	var chars []byte
 	for i := 0; i < len(raw); i++ {
 		if raw[i] == '^' && i+1 < len(raw) {
@@ -102,45 +107,16 @@ func ZshSequence(raw string) []string {
 		}
 		chars = append(chars, raw[i])
 	}
-	known := map[string]string{"\x1b[A": "up", "\x1b[B": "down", "\x1b[C": "right", "\x1b[D": "left", "\x1bOA": "up", "\x1bOB": "down", "\x1bOC": "right", "\x1bOD": "left", "\x1b[Z": "shift+tab", "\x1b[1;3A": "alt+up", "\x1b[1;3B": "alt+down"}
-	if key, ok := known[string(chars)]; ok {
-		return []string{key}
-	}
-	var keys []string
-	for i := 0; i < len(chars); i++ {
-		v := chars[i]
-		if v == 27 && i+1 < len(chars) {
-			i++
-			keys = append(keys, model.Normalize("alt+"+string(chars[i])))
-		} else if v < 32 {
-			key := model.Normalize("ctrl+" + string(rune(v+96)))
-			switch v {
-			case 0:
-				key = "ctrl+@"
-			case 27:
-				key = "escape"
-			case 28:
-				key = "ctrl+\\"
-			case 29:
-				key = "ctrl+]"
-			case 30:
-				key = "ctrl+^"
-			case 31:
-				key = "ctrl+_"
-			}
-			keys = append(keys, key)
-		} else if v == 127 {
-			keys = append(keys, "backspace")
-		} else {
-			keys = append(keys, model.Normalize(string(v)))
-		}
+	keys := []string{}
+	for _, event := range probe.Decode(chars) {
+		keys = append(keys, model.Normalize(event.Key))
 	}
 	return keys
 }
 func ParseZsh(raw string) model.Source {
 	s := source("zsh")
 	s.Status = "saved"
-	s.Coverage = "Exported current-shell maps and widget definitions; terminal-byte aliases may be protocol dependent."
+	s.Coverage = "Exported current-shell maps/widgets; range definitions are not expanded, and byte aliases can be protocol dependent."
 	aliases := map[string]string{}
 	widgets := map[string]string{}
 	for _, line := range strings.Split(raw, "\n") {
@@ -157,7 +133,7 @@ func ParseZsh(raw string) model.Source {
 	}
 	for _, line := range strings.Split(raw, "\n") {
 		words, e := Words(line)
-		if e != nil || len(words) < 4 || words[0] != "bindkey" || !strings.Contains(line, "-M ") {
+		if e != nil || len(words) < 3 || words[0] != "bindkey" {
 			continue
 		}
 		mode := "main"
@@ -175,6 +151,8 @@ func ParseZsh(raw string) model.Source {
 				macro = true
 			case "-R":
 				rangeBinding = true
+			default:
+				rangeBinding = true
 			}
 			i++
 		}
@@ -187,6 +165,14 @@ func ParseZsh(raw string) model.Source {
 		}
 		b := actionBinding("zsh", ZshSequence(key), action, "current-shell bindkey export")
 		b.Mode = mode
+		if len(b.Sequence) == 0 {
+			s.Diagnostics = append(s.Diagnostics, "Empty shell key definition skipped.")
+			continue
+		}
+		if strings.HasPrefix(b.Sequence[0], "encoded:") || slices.Contains(b.Sequence, "unknown") {
+			b.Effect = "conditional"
+			b.Condition = "unsupported shell byte encoding; raw definition retained"
+		}
 		if macro {
 			b.Action = "insert shell text: " + action
 		}
@@ -204,6 +190,18 @@ func ParseZsh(raw string) model.Source {
 			}
 		}
 	}
+	unique := []model.Binding{}
+	positions := map[string]int{}
+	for _, b := range s.Bindings {
+		key := b.Mode + "\x00" + b.Keys()
+		if index, ok := positions[key]; ok {
+			unique[index] = b
+		} else {
+			positions[key] = len(unique)
+			unique = append(unique, b)
+		}
+	}
+	s.Bindings = unique
 	return s
 }
 func (c *Collector) Zsh(ctx context.Context) model.Source {

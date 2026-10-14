@@ -552,7 +552,7 @@ func (c *Collector) Ghostty(ctx context.Context) model.Source {
 			s.Bindings = append(s.Bindings, override)
 		}
 	}
-	if len(s.Bindings) > 0 {
+	if err == nil || len(s.Bindings) > 0 {
 		s.Status = "configured"
 	} else {
 		return c.unavailable(s)

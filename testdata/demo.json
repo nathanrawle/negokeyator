@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "collected_at": "2026-10-13T12:00:00Z",
+  "sources": [
+    {"name":"aerospace","status":"configured","coverage":"Demonstration bindings","bindings":[{"source":"aerospace","sequence":["alt+shift+n"],"action":"move window to workspace N","mode":"main","effect":"capture"}]},
+    {"name":"ghostty","status":"configured","coverage":"Demonstration bindings","bindings":[{"source":"ghostty","sequence":["alt+left"],"action":"esc:b","effect":"transform","output":["alt+b"]}]},
+    {"name":"tmux","status":"live","coverage":"Demonstration bindings","bindings":[{"source":"tmux","sequence":["ctrl+j"],"action":"select pane 1","mode":"root","effect":"capture"},{"source":"tmux","sequence":["ctrl+\\","alt+left"],"action":"resize left","mode":"prefix","scope":"sequence","effect":"capture"},{"source":"tmux","sequence":["ctrl+\\"],"action":"enter prefix mode","effect":"prefix"}]},
+    {"name":"herdr","status":"configured","coverage":"Demonstration bindings","bindings":[{"source":"herdr","sequence":["ctrl+o"],"action":"next pane","mode":"terminal","effect":"capture"}]},
+    {"name":"nvim","status":"live","coverage":"Demonstration maps","bindings":[{"source":"nvim","sequence":["ctrl+j"],"action":"previous quickfix error","mode":"n","effect":"capture"},{"source":"nvim","sequence":["ctrl+o"],"action":"older jump","mode":"n","effect":"capture"},{"source":"nvim","sequence":["alt+shift+n"],"action":"Harpoon next","mode":"n","effect":"capture"}]},
+    {"name":"zsh","status":"saved","coverage":"Demonstration maps","bindings":[{"source":"zsh","sequence":["ctrl+f"],"action":"taw picker","mode":"main","effect":"capture"}]},
+    {"name":"macos","status":"configured","coverage":"No demonstration system shortcuts","bindings":[]}
+  ]
+}
