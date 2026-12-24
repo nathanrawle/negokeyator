@@ -97,7 +97,7 @@ Inside Neovim, `:echo v:servername` shows the socket. The repository provides a
 Lua helper that exports loaded mappings and the socket for later refreshes:
 
 ```vim
-:lua dofile("/Users/nathan/code/negokeyator/integrations/negokeyator.lua").export()
+:lua dofile("/Users/nathan/Code/negokeyator/integrations/negokeyator.lua").export()
 ```
 
 For installation independent of the checkout path, obtain the helper with
