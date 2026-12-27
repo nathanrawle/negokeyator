@@ -494,11 +494,11 @@ func ghosttyConfig(path string, seen map[string]bool) (string, error) {
 	if len(seen) > 32 {
 		return "", errors.New("too many Ghostty includes")
 	}
-	seen[path] = true
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
+	seen[path] = true
 	lines := []string{}
 	for _, line := range strings.Split(string(raw), "\n") {
 		key, value, ok := strings.Cut(line, "=")
