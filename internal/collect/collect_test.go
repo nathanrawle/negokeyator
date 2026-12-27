@@ -2,6 +2,7 @@ package collect
 
 import (
 	"encoding/json"
+	"io"
 	"negokeyator/internal/model"
 	"strings"
 	"testing"
@@ -100,5 +101,29 @@ func TestZshImplicitMainMapAndAliasDeduplication(t *testing.T) {
 	main := ParseZsh("bindkey \"^F\" custom-widget")
 	if len(main.Bindings) != 1 || main.Bindings[0].Mode != "main" {
 		t.Fatal(main)
+	}
+}
+
+func TestCappedBufferBoundary(t *testing.T) {
+	b := cappedBuffer{max: 4}
+	for _, chunk := range []string{"ab", "cd", ""} {
+		if n, err := b.Write([]byte(chunk)); n != len(chunk) || err != nil {
+			t.Fatalf("Write(%q) = %d, %v", chunk, n, err)
+		}
+	}
+	if n, err := b.Write([]byte("e")); n != 0 || err == nil || err.Error() != "command output exceeds limit" {
+		t.Fatalf("write past limit = %d, %v", n, err)
+	}
+	if got := b.String(); got != "abcd" {
+		t.Fatalf("retained %q", got)
+	}
+}
+func TestCappedBufferOnlyExposesWrite(t *testing.T) {
+	var w io.Writer = &cappedBuffer{}
+	if _, ok := w.(io.ReaderFrom); ok {
+		t.Fatal("cappedBuffer must not implement io.ReaderFrom")
+	}
+	if _, ok := w.(io.StringWriter); ok {
+		t.Fatal("cappedBuffer must not implement io.StringWriter")
 	}
 }
