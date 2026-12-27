@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"negokeyator/internal/model"
+	"negokeyator/internal/probe"
 )
 
 func sample() model.Snapshot {
@@ -62,5 +64,23 @@ func TestUntrustedTextAndCoverage(t *testing.T) {
 	}
 	if got := m.View().Content; strings.Contains(got, "\x1b]52") {
 		t.Fatal("terminal escape injected")
+	}
+}
+
+func TestSuccessfulProbeClearsPreviousError(t *testing.T) {
+	m := New(context.Background(), nil, model.DefaultContext())
+	updated, _ := m.Update(tested{err: errors.New("probe failed")})
+	m = updated.(Model)
+	if text := strings.Join(m.modalLines(), "\n"); !strings.Contains(text, "Error: probe failed") {
+		t.Fatalf("failed probe did not show its error:\n%s", text)
+	}
+	updated, _ = m.Update(tested{result: probe.Result{Events: []probe.Event{{Key: "ctrl+o"}}}})
+	m = updated.(Model)
+	text := strings.Join(m.modalLines(), "\n")
+	if strings.Contains(text, "Error:") {
+		t.Errorf("successful probe still shows the previous error:\n%s", text)
+	}
+	if !strings.Contains(text, "ctrl+o") {
+		t.Errorf("successful probe did not show its event:\n%s", text)
 	}
 }
