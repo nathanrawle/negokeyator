@@ -401,7 +401,12 @@ func (m Model) View() tea.View {
 		v.AltScreen = true
 		return v
 	}
-	lines = append(lines, "negokeyator  |  "+m.Context.String(), fmt.Sprintf("AeroSpace=%s  table=%s  Herdr=%s  buffer=%d  source=%s", m.Context.AeroMode, m.Context.TmuxTable, m.Context.HerdrMode, m.Context.Buffer, m.sourceFilter), m.coverage())
+	// Sanitize only for display; context values must stay raw to match binding modes.
+	lines = append(lines,
+		safe("negokeyator  |  "+m.Context.String()),
+		safe(fmt.Sprintf("AeroSpace=%s  table=%s  Herdr=%s  buffer=%d  source=%s", m.Context.AeroMode, m.Context.TmuxTable, m.Context.HerdrMode, m.Context.Buffer, m.sourceFilter)),
+		safe(m.coverage()),
+	)
 	if m.modal != "" {
 		content := wrap(m.modalLines(), m.width-2)
 		space := max(1, m.height-5)
