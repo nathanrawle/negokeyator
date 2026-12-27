@@ -321,7 +321,7 @@ func (c *Collector) Nvim(ctx context.Context) model.Source {
 		data, err := json.Marshal(saved)
 		if err == nil {
 			parsed, e := ParseNvim(data)
-			if e == nil && len(parsed.Bindings) > len(NvimDefaults()) {
+			if e == nil {
 				return parsed
 			}
 		}
