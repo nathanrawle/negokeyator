@@ -1,8 +1,12 @@
 package collect
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"negokeyator/internal/model"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -100,5 +104,38 @@ func TestZshImplicitMainMapAndAliasDeduplication(t *testing.T) {
 	main := ParseZsh("bindkey \"^F\" custom-widget")
 	if len(main.Bindings) != 1 || main.Bindings[0].Mode != "main" {
 		t.Fatal(main)
+	}
+}
+func TestSavedFallbackPreservesIncompleteCoverage(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	c := &Collector{
+		Config: Config{AeroSpace: missing, Ghostty: missing, GhosttyBinary: "ghostty", StateDir: missing, Snapshots: []string{"../../testdata/incomplete.json"}},
+		Run: func(context.Context, string, ...string) (string, error) {
+			return "", errors.New("live query failed")
+		},
+	}
+	ctx := context.Background()
+	for _, test := range []struct {
+		source model.Source
+		status string
+	}{{c.AeroSpace(ctx), "saved"}, {c.Ghostty(ctx), "unavailable"}, {c.Nvim(ctx), "partial"}, {c.Zsh(ctx), "saved"}} {
+		s := test.source
+		if s.Status != test.status {
+			t.Errorf("%s status = %q, want %q", s.Name, s.Status, test.status)
+		}
+		if !strings.Contains(strings.Join(s.Diagnostics, "\n"), "Saved export;") || !strings.HasPrefix(s.Coverage, "Fixture") {
+			t.Errorf("saved provenance lost: %+v", s)
+		}
+	}
+}
+func TestSavedNvimDefaultsOnlyStaysPartial(t *testing.T) {
+	dir := t.TempDir()
+	raw := `{"schema_version":1,"sources":[{"name":"nvim","status":"partial","coverage":"Fixture defaults only","bindings":[]}]}`
+	if err := os.WriteFile(filepath.Join(dir, "nvim.json"), []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := (&Collector{Config: Config{StateDir: dir}}).Nvim(context.Background())
+	if s.Status != "partial" || s.Coverage != "Fixture defaults only" || !strings.Contains(strings.Join(s.Diagnostics, "\n"), "Saved export;") {
+		t.Fatalf("status %q, coverage %q, diagnostics %v", s.Status, s.Coverage, s.Diagnostics)
 	}
 }

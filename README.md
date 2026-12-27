@@ -173,7 +173,8 @@ negokeyator --offline --snapshot testdata/demo.json --profile herdr
 Snapshots use schema version 1: a collection timestamp and sources containing
 bindings, provenance, coverage, version, diagnostics, and their own timestamps.
 Imports can be repeated. Live queries take priority; snapshots supply unavailable
-sources. `--offline` performs no live queries. Source actions may contain local
+sources. Imported sources are labeled saved, except that partial and unavailable
+sources keep those labels and carry a saved-export diagnostic. `--offline` performs no live queries. Source actions may contain local
 paths or command text, so review exports before sharing them.
 
 ## Development

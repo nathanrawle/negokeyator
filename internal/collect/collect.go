@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -114,6 +115,24 @@ func (c *Collector) Collect(ctx context.Context) model.Snapshot {
 	return result
 }
 
+const savedNotice = "Saved export; runtime changes since collection are not reflected."
+
+// Incomplete statuses outrank the saved label so imports cannot hide coverage gaps.
+func savedStatus(status string) string {
+	if status == "unavailable" || status == "partial" {
+		return status
+	}
+	return "saved"
+}
+
+// MarkSaved labels a source read from a snapshot without hiding incomplete coverage.
+func MarkSaved(s model.Source) model.Source {
+	s.Status = savedStatus(s.Status)
+	if !slices.Contains(s.Diagnostics, savedNotice) {
+		s.Diagnostics = append(s.Diagnostics, savedNotice)
+	}
+	return s
+}
 func (c *Collector) saved(name string) (model.Source, bool) {
 	files := append([]string{}, c.Config.Snapshots...)
 	files = append(files, filepath.Join(c.Config.StateDir, name+".json"))
@@ -135,8 +154,7 @@ func (c *Collector) saved(name string) (model.Source, bool) {
 		}
 	}
 	if found {
-		newest.Status = "saved"
-		newest.Diagnostics = append(newest.Diagnostics, "Saved export; runtime changes since collection are not reflected.")
+		newest = MarkSaved(newest)
 	}
 	return newest, found
 }
