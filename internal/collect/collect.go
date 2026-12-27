@@ -406,6 +406,10 @@ func (c *Collector) Herdr(ctx context.Context) model.Source {
 	}
 	defaults, e := c.Run(ctx, "herdr", "--default-config")
 	diagnostic(&s, e)
+	if err != nil && e != nil {
+		diagnostic(&s, err)
+		return c.unavailable(s)
+	}
 	values := HerdrDefaults(defaults)
 	if e != nil {
 		s.Coverage = "Custom config only; default coverage is incomplete."

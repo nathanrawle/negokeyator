@@ -1,8 +1,12 @@
 package collect
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"negokeyator/internal/model"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -24,6 +28,69 @@ func TestHerdrDefaultsAndOverrides(t *testing.T) {
 	}
 	if seen["ctrl+\\ → p"] {
 		t.Fatal("override retained old default")
+	}
+}
+func TestHerdrSourceEvidence(t *testing.T) {
+	const custom = "[keys]\nprefix=\"ctrl+a\"\nnew_tab=\"ctrl+alt+t\"\n"
+	const installed = "[keys]\n# prefix = \"ctrl+x\"\n# new_tab = \"prefix+c\"\n[server]\n"
+	saved := model.Snapshot{SchemaVersion: model.SchemaVersion, Sources: []model.Source{{
+		Name: "herdr", Status: "configured", Coverage: "saved coverage",
+		Bindings: []model.Binding{{Source: "herdr", Sequence: []string{"ctrl+s"}, Action: "saved action"}},
+	}}}
+	savedJSON, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, config, defaults string
+		saved                  bool
+		status, key, coverage  string
+	}{
+		{name: "no evidence", status: "unavailable"},
+		{name: "saved fallback", saved: true, status: "saved", key: "ctrl+s", coverage: "saved coverage"},
+		{name: "custom only", config: custom, saved: true, status: "configured", key: "ctrl+alt+t", coverage: "Custom config only"},
+		{name: "defaults only", defaults: installed, saved: true, status: "configured", key: "ctrl+x → c", coverage: "installed defaults"},
+		{name: "custom and defaults", config: custom, defaults: installed, status: "configured", key: "ctrl+alt+t", coverage: "installed defaults"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			config := filepath.Join(dir, "config.toml")
+			if tc.config != "" {
+				if err := os.WriteFile(config, []byte(tc.config), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.saved {
+				if err := os.WriteFile(filepath.Join(dir, "herdr.json"), savedJSON, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := func(_ context.Context, name string, args ...string) (string, error) {
+				if name == "herdr" && len(args) == 1 && args[0] == "--default-config" && tc.defaults != "" {
+					return tc.defaults, nil
+				}
+				return "", errors.New("herdr command failed")
+			}
+			c := Collector{Config: Config{Herdr: config, StateDir: dir}, Run: run}
+			s := c.Herdr(context.Background())
+			if s.Status != tc.status || !strings.Contains(s.Coverage, tc.coverage) {
+				t.Fatalf("status=%q coverage=%q", s.Status, s.Coverage)
+			}
+			found := false
+			for _, b := range s.Bindings {
+				found = found || b.Keys() == tc.key
+			}
+			if tc.key == "" && len(s.Bindings) != 0 || tc.key != "" && !found {
+				t.Fatalf("want key %q, got %v", tc.key, s.Bindings)
+			}
+			diagnostics := strings.Join(s.Diagnostics, "\n")
+			if tc.defaults == "" && !strings.Contains(diagnostics, "herdr command failed") {
+				t.Errorf("missing command diagnostic: %q", diagnostics)
+			}
+			if tc.config == "" && tc.defaults == "" && !strings.Contains(diagnostics, config) {
+				t.Errorf("missing config diagnostic: %q", diagnostics)
+			}
+		})
 	}
 }
 func TestTmuxStructuredTables(t *testing.T) {
