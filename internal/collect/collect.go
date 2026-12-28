@@ -485,20 +485,24 @@ func ParseGhostty(raw, origin string) []model.Binding {
 	}
 	return out
 }
-func ghosttyConfig(path string, seen map[string]bool) (string, error) {
+
+// ghosttyConfig returns the config text with includes expanded. Missing required includes are
+// returned separately, so a not-exist error always refers to path itself.
+func ghosttyConfig(path string, seen map[string]bool) (string, []error, error) {
 	path = Expand(path)
 	if seen[path] {
-		return "", fmt.Errorf("Ghostty include cycle: %s", path)
+		return "", nil, fmt.Errorf("Ghostty include cycle: %s", path)
 	}
 	if len(seen) > 32 {
-		return "", errors.New("too many Ghostty includes")
+		return "", nil, errors.New("too many Ghostty includes")
 	}
 	seen[path] = true
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	lines := []string{}
+	var missing []error
 	for _, line := range strings.Split(string(raw), "\n") {
 		key, value, ok := strings.Cut(line, "=")
 		if ok && strings.TrimSpace(key) == "config-file" {
@@ -509,9 +513,14 @@ func ghosttyConfig(path string, seen map[string]bool) (string, error) {
 			if !filepath.IsAbs(p) {
 				p = filepath.Join(filepath.Dir(path), p)
 			}
-			extra, e := ghosttyConfig(p, seen)
-			if e != nil && !(optional && os.IsNotExist(e)) {
-				return strings.Join(lines, "\n"), e
+			extra, nested, e := ghosttyConfig(p, seen)
+			missing = append(missing, nested...)
+			if os.IsNotExist(e) && !optional {
+				missing = append(missing, fmt.Errorf("Ghostty required include in %s: %w", path, e))
+				// A missing file is not an active include, so a repeat is not a cycle.
+				delete(seen, p)
+			} else if e != nil && !os.IsNotExist(e) {
+				return strings.Join(lines, "\n"), missing, e
 			}
 			lines = append(lines, extra)
 		} else {
@@ -519,7 +528,7 @@ func ghosttyConfig(path string, seen map[string]bool) (string, error) {
 		}
 	}
 	delete(seen, path)
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n"), missing, nil
 }
 func (c *Collector) Ghostty(ctx context.Context) model.Source {
 	s := source("ghostty")
@@ -534,7 +543,10 @@ func (c *Collector) Ghostty(ctx context.Context) model.Source {
 	raw, err := c.Run(ctx, binary, "+list-keybinds", "--plain")
 	diagnostic(&s, err)
 	s.Bindings = ParseGhostty(raw, "Ghostty resolved config")
-	config, e := ghosttyConfig(c.Config.Ghostty, map[string]bool{})
+	config, missing, e := ghosttyConfig(c.Config.Ghostty, map[string]bool{})
+	for _, err := range missing {
+		diagnostic(&s, err)
+	}
 	if e != nil && !os.IsNotExist(e) {
 		diagnostic(&s, e)
 	}
