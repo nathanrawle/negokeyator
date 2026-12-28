@@ -78,12 +78,7 @@ func offline(files []string) (model.Snapshot, error) {
 	for _, name := range []string{"aerospace", "ghostty", "tmux", "herdr", "nvim", "zsh", "macos"} {
 		if s, ok := sources[name]; ok {
 			if name == "nvim" {
-				raw, _ := json.Marshal(s)
-				parsed, err := collect.ParseNvim(raw)
-				if err != nil {
-					return result, err
-				}
-				s = parsed
+				s = collect.NormalizeNvim(s)
 			}
 			result.Sources = append(result.Sources, s)
 		} else {

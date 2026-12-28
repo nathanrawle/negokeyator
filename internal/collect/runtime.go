@@ -240,25 +240,22 @@ func NvimDefaults() []model.Binding {
 	return out
 }
 func ParseNvim(raw []byte) (model.Source, error) {
-	var data struct {
-		model.Source
-		Socket   string `json:"socket"`
-		PID      int    `json:"pid"`
-		Bindings []struct {
-			model.Binding
-			LHS string `json:"lhs"`
-		} `json:"bindings"`
-	}
-	if err := json.Unmarshal(raw, &data); err != nil {
+	var s model.Source
+	if err := json.Unmarshal(raw, &s); err != nil {
 		return model.Source{}, err
 	}
-	s := data.Source
+	return NormalizeNvim(s), nil
+}
+
+// NormalizeNvim converts exported lhs strings to sequences and adds missing native defaults.
+func NormalizeNvim(s model.Source) model.Source {
+	bindings := s.Bindings
 	s.Bindings = nil
-	for _, item := range data.Bindings {
-		b := item.Binding
+	for _, b := range bindings {
 		if len(b.Sequence) == 0 {
-			b.Sequence = model.VimSequence(item.LHS)
+			b.Sequence = model.VimSequence(b.LHS)
 		}
+		b.LHS = ""
 		if len(b.Sequence) > 0 {
 			s.Bindings = append(s.Bindings, b)
 		}
@@ -275,7 +272,7 @@ func ParseNvim(raw []byte) (model.Source, error) {
 			s.Bindings = append(s.Bindings, native)
 		}
 	}
-	return s, nil
+	return s
 }
 func (c *Collector) Nvim(ctx context.Context) model.Source {
 	s := source("nvim")
@@ -315,35 +312,7 @@ func (c *Collector) Nvim(ctx context.Context) model.Source {
 		}
 	}
 	if saved, ok := c.saved("nvim"); ok {
-		// Export helpers carry unnormalized lhs strings so saved data uses the same parser.
-		data, err := json.Marshal(saved)
-		if err == nil {
-			parsed, e := ParseNvim(data)
-			if e == nil {
-				return parsed
-			}
-		}
-		for _, p := range append(c.Config.Snapshots, filepath.Join(c.Config.StateDir, "nvim.json")) {
-			raw, e := os.ReadFile(p)
-			if e != nil {
-				continue
-			}
-			var snap struct {
-				SchemaVersion int               `json:"schema_version"`
-				Sources       []json.RawMessage `json:"sources"`
-			}
-			if json.Unmarshal(raw, &snap) != nil || snap.SchemaVersion != 1 {
-				continue
-			}
-			for _, item := range snap.Sources {
-				parsed, e := ParseNvim(item)
-				if e == nil && parsed.Name == "nvim" {
-					parsed.Status = savedStatus(parsed.Status)
-					parsed.Diagnostics = append(parsed.Diagnostics, "Saved export; unloaded plugins and later mapping changes are not represented.")
-					return parsed
-				}
-			}
-		}
+		return NormalizeNvim(saved)
 	}
 	s.Diagnostics = append(s.Diagnostics, "Select --nvim-socket or export from a configured editor.")
 	return s
