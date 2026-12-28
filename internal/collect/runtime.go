@@ -149,8 +149,6 @@ func ParseZsh(raw string) model.Source {
 				}
 			case "-s":
 				macro = true
-			case "-R":
-				rangeBinding = true
 			default:
 				rangeBinding = true
 			}
