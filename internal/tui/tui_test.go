@@ -72,6 +72,51 @@ func TestUntrustedTextAndCoverage(t *testing.T) {
 		t.Fatal("terminal escape injected")
 	}
 }
+
+func TestSafeNormalizesFormattingAndWhitespace(t *testing.T) {
+	if got := safe("\x1b[1mservice\x1b[0m\tmode\nnext"); got != "service mode next" {
+		t.Fatalf("safe() = %q", got)
+	}
+}
+
+func TestHeaderSanitizesMetadataAndPreservesModeMatching(t *testing.T) {
+	const mode = "service\tmode\nnext"
+	s := model.Snapshot{SchemaVersion: 1, Sources: []model.Source{
+		{Name: "aerospace", Status: "saved\tcopy", Bindings: []model.Binding{
+			{Source: "aerospace", Sequence: []string{"alt+x"}, Action: "example", Mode: mode, Effect: "capture"},
+		}},
+		{Name: "zsh", Status: "configured", Bindings: []model.Binding{
+			{Source: "zsh", Sequence: []string{"ctrl+x"}, Action: "example", Mode: "custom\nmap", Effect: "capture"},
+		}},
+	}}
+	c := model.DefaultContext()
+	c.App = "zsh"
+	c.ZshMap = "custom\nmap"
+	m := New(context.Background(), nil, c)
+	updated, _ := m.Update(loaded{s})
+	m = updated.(Model)
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'w', Text: "w"})
+	m = updated.(Model)
+
+	if m.Context.AeroMode != mode {
+		t.Fatalf("mode changed by display sanitization: %q", m.Context.AeroMode)
+	}
+	if len(m.rows) != 2 {
+		t.Fatalf("got %d rows, want 2", len(m.rows))
+	}
+	for _, r := range m.rows {
+		if r.finding.Status == "inactive" {
+			t.Errorf("selected mode no longer matches %s binding", r.binding.Source)
+		}
+	}
+	lines := strings.Split(m.View().Content, "\n")
+	for i, want := range []string{"custom map", "AeroSpace=service mode next", "aerospace:saved copy"} {
+		if !strings.Contains(lines[i], want) {
+			t.Errorf("header line %d = %q, want %q", i, lines[i], want)
+		}
+	}
+}
+
 func TestMissingCoverageAffectsOnlyReachableLayers(t *testing.T) {
 	binding := func(source, key, mode string) model.Source {
 		return model.Source{Name: source, Status: "configured", Bindings: []model.Binding{{Source: source, Sequence: []string{key}, Action: source + " action", Mode: mode, Effect: "capture"}}}
