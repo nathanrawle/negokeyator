@@ -72,6 +72,65 @@ func TestUntrustedTextAndCoverage(t *testing.T) {
 		t.Fatal("terminal escape injected")
 	}
 }
+func TestMissingCoverageAffectsOnlyReachableLayers(t *testing.T) {
+	binding := func(source, key, mode string) model.Source {
+		return model.Source{Name: source, Status: "configured", Bindings: []model.Binding{{Source: source, Sequence: []string{key}, Action: source + " action", Mode: mode, Effect: "capture"}}}
+	}
+	for _, test := range []struct {
+		missing string
+		want    map[string]string
+	}{
+		{"tmux", map[string]string{"macos": "available", "ghostty": "available", "nvim": "conditional/uncertain"}},
+		{"ghostty", map[string]string{"macos": "available", "tmux": "conditional/uncertain", "nvim": "conditional/uncertain"}},
+		{"aerospace", map[string]string{"macos": "conditional/uncertain", "ghostty": "conditional/uncertain", "nvim": "conditional/uncertain"}},
+		{"herdr", map[string]string{"macos": "available", "ghostty": "available", "nvim": "available"}},
+	} {
+		t.Run(test.missing, func(t *testing.T) {
+			s := model.Snapshot{SchemaVersion: 1, Sources: []model.Source{{Name: test.missing, Status: "unavailable"}}}
+			for _, source := range []model.Source{binding("macos", "cmd+1", ""), binding("ghostty", "cmd+2", ""), binding("tmux", "alt+3", "root"), binding("nvim", "alt+4", "n")} {
+				if source.Name != test.missing {
+					s.Sources = append(s.Sources, source)
+				}
+			}
+			c := model.DefaultContext()
+			c.Multiplexer = "tmux"
+			m := New(context.Background(), nil, c)
+			updated, _ := m.Update(loaded{s})
+			m = updated.(Model)
+			seen := map[string]bool{}
+			for i, r := range m.rows {
+				want, ok := test.want[r.binding.Source]
+				if !ok {
+					continue
+				}
+				seen[r.binding.Source] = true
+				m.cursor = i
+				details := strings.Join(m.details(), "\n")
+				uncertain := want == "conditional/uncertain"
+				label := "Upstream"
+				if test.missing == "aerospace" && r.binding.Source == "macos" {
+					label = "Relevant"
+				}
+				if r.finding.Status != want || strings.Contains(details, label+" coverage unavailable: "+test.missing) != uncertain {
+					t.Errorf("%s: status %q, want %q; details:\n%s", r.binding.Source, r.finding.Status, want, details)
+				}
+				if uncertain && strings.Contains(details, "(available)") {
+					t.Errorf("%s: details contradict status:\n%s", r.binding.Source, details)
+				}
+			}
+			if len(seen) != len(test.want) {
+				t.Fatalf("missing rows: got %v, want %v", seen, test.want)
+			}
+			m.conflicts = true
+			m.rebuild()
+			for _, r := range m.rows {
+				if test.want[r.binding.Source] == "available" {
+					t.Errorf("%s shown as a conflict", r.binding.Source)
+				}
+			}
+		})
+	}
+}
 
 func TestSuccessfulProbeClearsPreviousError(t *testing.T) {
 	m := New(context.Background(), nil, model.DefaultContext())

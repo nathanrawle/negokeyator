@@ -27,6 +27,13 @@ func layer(source string) int {
 	return 4
 }
 
+// CoverageAffects reports whether bindings missing from source could change target's finding.
+// Sources sharing a layer count because their relative precedence is unknown.
+func CoverageAffects(source, target string) bool { return layer(source) <= layer(target) }
+
+// Upstream reports whether source handles input strictly before target.
+func Upstream(source, target string) bool { return layer(source) < layer(target) }
+
 func encodingAlias(a, b string) bool {
 	for _, pair := range [][2]string{{"ctrl+i", "tab"}, {"ctrl+m", "enter"}, {"ctrl+h", "backspace"}, {"ctrl+[", "escape"}, {"ctrl+@", "ctrl+space"}} {
 		if (a == pair[0] && b == pair[1]) || (a == pair[1] && b == pair[0]) {
@@ -150,7 +157,7 @@ func Evaluate(target model.Binding, bindings []model.Binding, c model.Context) F
 	} else if uncertain {
 		f.Status = "conditional/uncertain"
 	}
-	f.Steps = append(f.Steps, fmt.Sprintf("%s: %s → %s (%s)", target.Source, target.Keys(), target.Action, f.Status))
+	f.Steps = append(f.Steps, fmt.Sprintf("%s: %s → %s", target.Source, target.Keys(), target.Action))
 	if target.Condition != "" {
 		f.Steps = append(f.Steps, "Binding condition: "+target.Condition)
 		if f.Status == "available" {
