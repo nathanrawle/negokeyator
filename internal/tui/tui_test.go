@@ -26,7 +26,7 @@ func TestTableSearchProfilesAndResize(t *testing.T) {
 	}
 	m.query = "Harpoon"
 	m.rebuild()
-	if len(m.rows) != 1 {
+	if len(m.rows) != 1 || m.rows[0].binding.Action != "Harpoon next" {
 		t.Fatal(m.rows)
 	}
 	m.query = ""
@@ -37,12 +37,18 @@ func TestTableSearchProfilesAndResize(t *testing.T) {
 			t.Fatal(r)
 		}
 	}
-	for _, size := range [][2]int{{44, 11}, {45, 12}, {80, 24}, {160, 40}} {
+	for _, size := range [][2]int{{44, 12}, {45, 11}, {45, 12}, {80, 24}, {160, 40}} {
 		updated, _ = m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		m = updated.(Model)
 		content := m.View().Content
+		if size[0] < 45 || size[1] < 12 {
+			if !strings.Contains(content, "enlarge the terminal to at least 45×12") {
+				t.Errorf("missing resize prompt at %v: %q", size, content)
+			}
+			continue
+		}
 		for _, line := range strings.Split(content, "\n") {
-			if ansi.StringWidth(line) > size[0] && size[0] >= 45 {
+			if ansi.StringWidth(line) > size[0] {
 				t.Errorf("line overflow: %q", line)
 			}
 		}
