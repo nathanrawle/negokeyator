@@ -338,7 +338,7 @@ func (c *Collector) Nvim(ctx context.Context) model.Source {
 			for _, item := range snap.Sources {
 				parsed, e := ParseNvim(item)
 				if e == nil && parsed.Name == "nvim" {
-					parsed.Status = "saved"
+					parsed.Status = savedStatus(parsed.Status)
 					parsed.Diagnostics = append(parsed.Diagnostics, "Saved export; unloaded plugins and later mapping changes are not represented.")
 					return parsed
 				}

@@ -71,8 +71,7 @@ func offline(files []string) (model.Snapshot, error) {
 		for _, s := range snapshot.Sources {
 			old, ok := sources[s.Name]
 			if !ok || s.CollectedAt.After(old.CollectedAt) {
-				s.Status = "saved"
-				sources[s.Name] = s
+				sources[s.Name] = collect.MarkSaved(s)
 			}
 		}
 	}
