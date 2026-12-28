@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,17 +28,19 @@ type Collector struct {
 	Run    Runner
 }
 
+// Not embedded: a promoted ReadFrom would let io.Copy skip the limit in Write.
 type cappedBuffer struct {
-	bytes.Buffer
+	buf bytes.Buffer
 	max int
 }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
-	if b.Len()+len(p) > b.max {
+	if b.buf.Len()+len(p) > b.max {
 		return 0, errors.New("command output exceeds limit")
 	}
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
 }
+func (b *cappedBuffer) String() string { return b.buf.String() }
 func Run(ctx context.Context, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
@@ -79,12 +83,7 @@ func stringsOf(v any) []string {
 	return nil
 }
 func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return slices.Sorted(maps.Keys(m))
 }
 
 func (c *Collector) Collect(ctx context.Context) model.Snapshot {
@@ -114,6 +113,24 @@ func (c *Collector) Collect(ctx context.Context) model.Snapshot {
 	return result
 }
 
+const savedNotice = "Saved export; runtime changes since collection are not reflected."
+
+// Incomplete statuses outrank the saved label so imports cannot hide coverage gaps.
+func savedStatus(status string) string {
+	if status == "unavailable" || status == "partial" {
+		return status
+	}
+	return "saved"
+}
+
+// MarkSaved labels a source read from a snapshot without hiding incomplete coverage.
+func MarkSaved(s model.Source) model.Source {
+	s.Status = savedStatus(s.Status)
+	if !slices.Contains(s.Diagnostics, savedNotice) {
+		s.Diagnostics = append(s.Diagnostics, savedNotice)
+	}
+	return s
+}
 func (c *Collector) saved(name string) (model.Source, bool) {
 	files := append([]string{}, c.Config.Snapshots...)
 	files = append(files, filepath.Join(c.Config.StateDir, name+".json"))
@@ -135,8 +152,7 @@ func (c *Collector) saved(name string) (model.Source, bool) {
 		}
 	}
 	if found {
-		newest.Status = "saved"
-		newest.Diagnostics = append(newest.Diagnostics, "Saved export; runtime changes since collection are not reflected.")
+		newest = MarkSaved(newest)
 	}
 	return newest, found
 }
@@ -406,6 +422,10 @@ func (c *Collector) Herdr(ctx context.Context) model.Source {
 	}
 	defaults, e := c.Run(ctx, "herdr", "--default-config")
 	diagnostic(&s, e)
+	if err != nil && e != nil {
+		diagnostic(&s, err)
+		return c.unavailable(s)
+	}
 	values := HerdrDefaults(defaults)
 	if e != nil {
 		s.Coverage = "Custom config only; default coverage is incomplete."
@@ -486,20 +506,24 @@ func ParseGhostty(raw, origin string) []model.Binding {
 	}
 	return out
 }
-func ghosttyConfig(path string, seen map[string]bool) (string, error) {
+
+// ghosttyConfig returns the config text with includes expanded. Missing required includes are
+// returned separately, so a not-exist error always refers to path itself.
+func ghosttyConfig(path string, seen map[string]bool) (string, []error, error) {
 	path = Expand(path)
 	if seen[path] {
-		return "", fmt.Errorf("Ghostty include cycle: %s", path)
+		return "", nil, fmt.Errorf("Ghostty include cycle: %s", path)
 	}
 	if len(seen) > 32 {
-		return "", errors.New("too many Ghostty includes")
+		return "", nil, errors.New("too many Ghostty includes")
 	}
-	seen[path] = true
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
+	seen[path] = true
 	lines := []string{}
+	var missing []error
 	for _, line := range strings.Split(string(raw), "\n") {
 		key, value, ok := strings.Cut(line, "=")
 		if ok && strings.TrimSpace(key) == "config-file" {
@@ -510,9 +534,14 @@ func ghosttyConfig(path string, seen map[string]bool) (string, error) {
 			if !filepath.IsAbs(p) {
 				p = filepath.Join(filepath.Dir(path), p)
 			}
-			extra, e := ghosttyConfig(p, seen)
-			if e != nil && !(optional && os.IsNotExist(e)) {
-				return strings.Join(lines, "\n"), e
+			extra, nested, e := ghosttyConfig(p, seen)
+			missing = append(missing, nested...)
+			if os.IsNotExist(e) && !optional {
+				missing = append(missing, fmt.Errorf("Ghostty required include in %s: %w", path, e))
+				// A missing file is not an active include, so a repeat is not a cycle.
+				delete(seen, p)
+			} else if e != nil && !os.IsNotExist(e) {
+				return strings.Join(lines, "\n"), missing, e
 			}
 			lines = append(lines, extra)
 		} else {
@@ -520,7 +549,7 @@ func ghosttyConfig(path string, seen map[string]bool) (string, error) {
 		}
 	}
 	delete(seen, path)
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n"), missing, nil
 }
 func (c *Collector) Ghostty(ctx context.Context) model.Source {
 	s := source("ghostty")
@@ -535,7 +564,10 @@ func (c *Collector) Ghostty(ctx context.Context) model.Source {
 	raw, err := c.Run(ctx, binary, "+list-keybinds", "--plain")
 	diagnostic(&s, err)
 	s.Bindings = ParseGhostty(raw, "Ghostty resolved config")
-	config, e := ghosttyConfig(c.Config.Ghostty, map[string]bool{})
+	config, missing, e := ghosttyConfig(c.Config.Ghostty, map[string]bool{})
+	for _, err := range missing {
+		diagnostic(&s, err)
+	}
 	if e != nil && !os.IsNotExist(e) {
 		diagnostic(&s, e)
 	}

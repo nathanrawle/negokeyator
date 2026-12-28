@@ -71,8 +71,7 @@ func offline(files []string) (model.Snapshot, error) {
 		for _, s := range snapshot.Sources {
 			old, ok := sources[s.Name]
 			if !ok || s.CollectedAt.After(old.CollectedAt) {
-				s.Status = "saved"
-				sources[s.Name] = s
+				sources[s.Name] = collect.MarkSaved(s)
 			}
 		}
 	}
@@ -166,8 +165,10 @@ func run(ctx context.Context, args []string) error {
 		cfg.TmuxTarget = *target
 	}
 	cfg.Snapshots = append(cfg.Snapshots, snapshots...)
+	var importedSnapshot model.Snapshot
 	if len(cfg.Snapshots) > 0 {
-		if _, err := offline(cfg.Snapshots); err != nil {
+		importedSnapshot, err = offline(cfg.Snapshots)
+		if err != nil {
 			return fmt.Errorf("snapshot import: %w", err)
 		}
 	}
@@ -202,11 +203,7 @@ func run(ctx context.Context, args []string) error {
 		if len(cfg.Snapshots) == 0 {
 			return errors.New("--offline requires at least one --snapshot")
 		}
-		snapshot, err := offline(cfg.Snapshots)
-		if err != nil {
-			return err
-		}
-		load = func(context.Context) model.Snapshot { return snapshot }
+		load = func(context.Context) model.Snapshot { return importedSnapshot }
 	}
 	if command == "collect" {
 		snapshot := load(ctx)

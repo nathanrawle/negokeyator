@@ -85,9 +85,19 @@ func (m *Model) rebuild() {
 			continue
 		}
 		f := analyze.Evaluate(b, m.bindings, m.Context)
-		if f.Status == "available" && len(missing) > 0 {
+		relevant := []string{}
+		label := "Upstream"
+		for _, name := range missing {
+			if analyze.CoverageAffects(name, b.Source) {
+				relevant = append(relevant, name)
+				if !analyze.Upstream(name, b.Source) {
+					label = "Relevant"
+				}
+			}
+		}
+		if f.Status == "available" && len(relevant) > 0 {
 			f.Status = "conditional/uncertain"
-			f.Steps = append(f.Steps, "Upstream coverage unavailable: "+strings.Join(missing, ", "))
+			f.Steps = append(f.Steps, label+" coverage unavailable: "+strings.Join(relevant, ", "))
 		}
 		if m.conflicts && (f.Status == "available" || f.Status == "inactive") {
 			continue
@@ -177,6 +187,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.testResult = msg.result
 		m.modal = "result"
 		m.scroll = 0
+		m.notice = ""
 		if msg.err != nil {
 			m.notice = msg.err.Error()
 		}
@@ -401,7 +412,12 @@ func (m Model) View() tea.View {
 		v.AltScreen = true
 		return v
 	}
-	lines = append(lines, "negokeyator  |  "+m.Context.String(), fmt.Sprintf("AeroSpace=%s  table=%s  Herdr=%s  buffer=%d  source=%s", m.Context.AeroMode, m.Context.TmuxTable, m.Context.HerdrMode, m.Context.Buffer, m.sourceFilter), m.coverage())
+	// Sanitize only for display; context values must stay raw to match binding modes.
+	lines = append(lines,
+		safe("negokeyator  |  "+m.Context.String()),
+		safe(fmt.Sprintf("AeroSpace=%s  table=%s  Herdr=%s  buffer=%d  source=%s", m.Context.AeroMode, m.Context.TmuxTable, m.Context.HerdrMode, m.Context.Buffer, m.sourceFilter)),
+		safe(m.coverage()),
+	)
 	if m.modal != "" {
 		content := wrap(m.modalLines(), m.width-2)
 		space := max(1, m.height-5)
