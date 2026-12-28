@@ -180,7 +180,7 @@ func ParseZsh(raw string) model.Source {
 		s.Bindings = append(s.Bindings, b)
 	}
 	for alias, target := range aliases {
-		for _, b := range append([]model.Binding{}, s.Bindings...) {
+		for _, b := range s.Bindings {
 			if b.Mode == target {
 				b.Mode = alias
 				b.Origin += "; alias " + alias + " → " + target
