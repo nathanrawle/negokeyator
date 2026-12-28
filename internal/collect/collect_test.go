@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"negokeyator/internal/model"
 	"os"
 	"path/filepath"
@@ -137,5 +138,29 @@ func TestSavedNvimDefaultsOnlyStaysPartial(t *testing.T) {
 	s := (&Collector{Config: Config{StateDir: dir}}).Nvim(context.Background())
 	if s.Status != "partial" || s.Coverage != "Fixture defaults only" || !strings.Contains(strings.Join(s.Diagnostics, "\n"), "Saved export;") {
 		t.Fatalf("status %q, coverage %q, diagnostics %v", s.Status, s.Coverage, s.Diagnostics)
+	}
+}
+
+func TestCappedBufferBoundary(t *testing.T) {
+	b := cappedBuffer{max: 4}
+	for _, chunk := range []string{"ab", "cd", ""} {
+		if n, err := b.Write([]byte(chunk)); n != len(chunk) || err != nil {
+			t.Fatalf("Write(%q) = %d, %v", chunk, n, err)
+		}
+	}
+	if n, err := b.Write([]byte("e")); n != 0 || err == nil || err.Error() != "command output exceeds limit" {
+		t.Fatalf("write past limit = %d, %v", n, err)
+	}
+	if got := b.String(); got != "abcd" {
+		t.Fatalf("retained %q", got)
+	}
+}
+func TestCappedBufferOnlyExposesWrite(t *testing.T) {
+	var w io.Writer = &cappedBuffer{}
+	if _, ok := w.(io.ReaderFrom); ok {
+		t.Fatal("cappedBuffer must not implement io.ReaderFrom")
+	}
+	if _, ok := w.(io.StringWriter); ok {
+		t.Fatal("cappedBuffer must not implement io.StringWriter")
 	}
 }

@@ -149,8 +149,6 @@ func ParseZsh(raw string) model.Source {
 				}
 			case "-s":
 				macro = true
-			case "-R":
-				rangeBinding = true
 			default:
 				rangeBinding = true
 			}
@@ -182,7 +180,7 @@ func ParseZsh(raw string) model.Source {
 		s.Bindings = append(s.Bindings, b)
 	}
 	for alias, target := range aliases {
-		for _, b := range append([]model.Binding{}, s.Bindings...) {
+		for _, b := range s.Bindings {
 			if b.Mode == target {
 				b.Mode = alias
 				b.Origin += "; alias " + alias + " → " + target
@@ -321,7 +319,7 @@ func (c *Collector) Nvim(ctx context.Context) model.Source {
 		data, err := json.Marshal(saved)
 		if err == nil {
 			parsed, e := ParseNvim(data)
-			if e == nil && len(parsed.Bindings) > len(NvimDefaults()) {
+			if e == nil {
 				return parsed
 			}
 		}

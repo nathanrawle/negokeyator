@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"negokeyator/internal/model"
+	"negokeyator/internal/probe"
 )
 
 func sample() model.Snapshot {
@@ -26,7 +28,7 @@ func TestTableSearchProfilesAndResize(t *testing.T) {
 	}
 	m.query = "Harpoon"
 	m.rebuild()
-	if len(m.rows) != 1 {
+	if len(m.rows) != 1 || m.rows[0].binding.Action != "Harpoon next" {
 		t.Fatal(m.rows)
 	}
 	m.query = ""
@@ -37,12 +39,18 @@ func TestTableSearchProfilesAndResize(t *testing.T) {
 			t.Fatal(r)
 		}
 	}
-	for _, size := range [][2]int{{44, 11}, {45, 12}, {80, 24}, {160, 40}} {
+	for _, size := range [][2]int{{44, 12}, {45, 11}, {45, 12}, {80, 24}, {160, 40}} {
 		updated, _ = m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		m = updated.(Model)
 		content := m.View().Content
+		if size[0] < 45 || size[1] < 12 {
+			if !strings.Contains(content, "enlarge the terminal to at least 45×12") {
+				t.Errorf("missing resize prompt at %v: %q", size, content)
+			}
+			continue
+		}
 		for _, line := range strings.Split(content, "\n") {
-			if ansi.StringWidth(line) > size[0] && size[0] >= 45 {
+			if ansi.StringWidth(line) > size[0] {
 				t.Errorf("line overflow: %q", line)
 			}
 		}
@@ -62,5 +70,23 @@ func TestUntrustedTextAndCoverage(t *testing.T) {
 	}
 	if got := m.View().Content; strings.Contains(got, "\x1b]52") {
 		t.Fatal("terminal escape injected")
+	}
+}
+
+func TestSuccessfulProbeClearsPreviousError(t *testing.T) {
+	m := New(context.Background(), nil, model.DefaultContext())
+	updated, _ := m.Update(tested{err: errors.New("probe failed")})
+	m = updated.(Model)
+	if text := strings.Join(m.modalLines(), "\n"); !strings.Contains(text, "Error: probe failed") {
+		t.Fatalf("failed probe did not show its error:\n%s", text)
+	}
+	updated, _ = m.Update(tested{result: probe.Result{Events: []probe.Event{{Key: "ctrl+o"}}}})
+	m = updated.(Model)
+	text := strings.Join(m.modalLines(), "\n")
+	if strings.Contains(text, "Error:") {
+		t.Errorf("successful probe still shows the previous error:\n%s", text)
+	}
+	if !strings.Contains(text, "ctrl+o") {
+		t.Errorf("successful probe did not show its event:\n%s", text)
 	}
 }

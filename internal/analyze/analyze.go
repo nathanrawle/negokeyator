@@ -27,8 +27,6 @@ func layer(source string) int {
 	return 4
 }
 
-func prefix(a, b []string) bool { return len(a) <= len(b) && slices.Equal(a, b[:len(a)]) }
-
 func encodingAlias(a, b string) bool {
 	for _, pair := range [][2]string{{"ctrl+i", "tab"}, {"ctrl+m", "enter"}, {"ctrl+h", "backspace"}, {"ctrl+[", "escape"}, {"ctrl+@", "ctrl+space"}} {
 		if (a == pair[0] && b == pair[1]) || (a == pair[1] && b == pair[0]) {
@@ -53,10 +51,7 @@ func Evaluate(target model.Binding, bindings []model.Binding, c model.Context) F
 				if !c.Active(b) || layer(b.Source) != stage || b.Effect == "prefix" {
 					continue
 				}
-				if b.Source == target.Source && b.Scope == "sequence" && len(b.Sequence) > 1 && !prefix(b.Sequence, keys) {
-					continue
-				}
-				match := prefix(b.Sequence, keys[:event+1]) && len(b.Sequence) == event+1
+				match := slices.Equal(b.Sequence, keys[:event+1])
 				if len(b.Sequence) == 1 && stage < layer(target.Source) {
 					match = b.Sequence[0] == keys[event]
 				}
