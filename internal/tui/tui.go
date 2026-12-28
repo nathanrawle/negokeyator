@@ -177,6 +177,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.testResult = msg.result
 		m.modal = "result"
 		m.scroll = 0
+		m.notice = ""
 		if msg.err != nil {
 			m.notice = msg.err.Error()
 		}

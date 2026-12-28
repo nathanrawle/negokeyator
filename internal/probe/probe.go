@@ -24,7 +24,6 @@ type Options struct {
 type Result struct {
 	Events      []Event
 	Environment string
-	Enhanced    bool
 	Expected    string
 	Truncated   bool
 }
@@ -48,7 +47,6 @@ func Environment() string {
 }
 func Capture(ctx context.Context, tty *os.File, out io.Writer, opts Options) (result Result, err error) {
 	result.Environment = Environment()
-	result.Enhanced = opts.Enhanced
 	result.Expected = opts.Expected
 	state, err := term.MakeRaw(tty.Fd())
 	if err != nil {
@@ -74,9 +72,6 @@ func Capture(ctx context.Context, tty *os.File, out io.Writer, opts Options) (re
 		fmt.Fprintf(out, "Selected binding (prediction only): %s\r\n", display(opts.Expected))
 	}
 	fmt.Fprintf(out, "Capture window: %.0fs. Outer shortcuts remain active; this app does not synthesize keys.\r\n", opts.Duration.Seconds())
-	if opts.Duration <= 0 {
-		opts.Duration = 10 * time.Second
-	}
 	end := time.Now().Add(opts.Duration)
 	var pending []byte
 	var last time.Time

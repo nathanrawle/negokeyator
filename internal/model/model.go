@@ -87,9 +87,6 @@ func Normalize(raw string) string {
 	if raw == " " {
 		return "space"
 	}
-	if raw == "+" {
-		return "+"
-	}
 	raw = strings.TrimSpace(raw)
 	if strings.HasPrefix(raw, "<") && strings.HasSuffix(raw, ">") {
 		raw = raw[1 : len(raw)-1]
@@ -143,9 +140,7 @@ func Normalize(raw string) string {
 	if v, ok := aliases[key]; ok {
 		key = v
 	}
-	if strings.HasPrefix(key, "digit_") {
-		key = strings.TrimPrefix(key, "digit_")
-	}
+	key = strings.TrimPrefix(key, "digit_")
 	parts := []string{}
 	for _, m := range []string{"ctrl", "alt", "shift", "cmd"} {
 		if mods[m] {

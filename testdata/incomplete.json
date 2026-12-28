@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "collected_at": "2026-10-13T12:00:00Z",
+  "sources": [
+    {"name":"aerospace","status":"configured","collected_at":"2026-10-13T12:00:00Z","coverage":"Fixture bindings","bindings":[]},
+    {"name":"ghostty","status":"unavailable","collected_at":"2026-10-13T12:00:00Z","coverage":"Fixture terminal not collected","diagnostics":["fixture: ghostty not found"],"bindings":[]},
+    {"name":"nvim","status":"partial","collected_at":"2026-10-13T12:00:00Z","coverage":"Fixture maps are incomplete","bindings":[{"source":"nvim","sequence":["alt+shift+n"],"action":"Harpoon next","mode":"n","effect":"capture"}]},
+    {"name":"zsh","status":"saved","collected_at":"2026-10-13T12:00:00Z","coverage":"Fixture maps","bindings":[{"source":"zsh","sequence":["ctrl+f"],"action":"taw picker","mode":"main","effect":"capture"}]},
+    {"name":"macos","status":"configured","collected_at":"2026-10-13T12:00:00Z","coverage":"Fixture shortcuts","bindings":[]}
+  ]
+}
